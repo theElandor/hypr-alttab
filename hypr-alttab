@@ -141,8 +141,12 @@ class Hyprland:
     def json(self, what):
         return json.loads(self.request(f"j/{what}"))
 
-    def dispatch(self, args):
-        return self.request(f"dispatch {args}")
+    def dispatch(self, args, lua=None):
+        reply = self.request(f"dispatch {args}")
+        # Hyprland with a Lua config (hyprland.lua) rejects the legacy syntax.
+        if lua and reply.strip() != "ok":
+            reply = self.request(f"dispatch {lua}")
+        return reply
 
 
 # --------------------------------------------------------------------------
@@ -480,8 +484,9 @@ class Switcher:
 
     def _focus(self, address):
         try:
-            self.hypr.dispatch(f"focuswindow address:{address}")
-            self.hypr.dispatch("alterzorder top")
+            self.hypr.dispatch(f"focuswindow address:{address}",
+                               f'hl.dsp.focus({{ window = "address:{address}" }})')
+            self.hypr.dispatch("alterzorder top", 'hl.dsp.window.alter_zorder({ mode = "top" })')
         except OSError as e:
             log("focus failed:", e)
         return False
@@ -502,7 +507,9 @@ class Switcher:
             return
         win = self.windows.pop(index)
         try:
-            self.hypr.dispatch(f"closewindow address:{win['address']}")
+            addr = win["address"]
+            self.hypr.dispatch(f"closewindow address:{addr}",
+                               f'hl.dsp.window.close({{ window = "address:{addr}" }})')
         except OSError as e:
             log("close failed:", e)
         if not self.windows:
